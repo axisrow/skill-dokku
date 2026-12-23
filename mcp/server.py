@@ -68,6 +68,7 @@ class StatusResult(BaseModel):
 class ResourceResult(BaseModel):
     app: str
     resources: dict[str, str]
+    configured: bool
 
 
 @server.tool(annotations=read_only)
@@ -83,11 +84,17 @@ def app_status(app: str) -> StatusResult:
 @server.tool(annotations=read_only)
 def app_resources(app: str) -> ResourceResult:
     """Get configured resource limits and reservations for one allowed app."""
-    fields = report_fields(run_read("resource:report", app),
-                           re.compile(r"Resource (?:limits?|reservations?|reserves?)(?: [a-z0-9_().-]+)*", re.I))
-    if not fields:
+    stdout = run_read("resource:report", app)
+    lines = [line.strip() for line in stdout.splitlines() if line.strip()]
+    header = f"=====> {app} resource information"
+    if not lines or lines[0] != header:
         raise RuntimeError("Unrecognized Dokku resource report.")
-    return ResourceResult(app=app, resources=fields)
+    fields = report_fields(stdout,
+                           re.compile(r"Resource (?:limits?|reservations?|reserves?)(?: [a-z0-9_().-]+)*", re.I))
+    # Dokku 0.37.7 prints exactly the header when no resources are configured.
+    if not fields and lines != [header]:
+        raise RuntimeError("Unrecognized Dokku resource report.")
+    return ResourceResult(app=app, resources=fields, configured=bool(fields))
 
 
 if __name__ == "__main__":

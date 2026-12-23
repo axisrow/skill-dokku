@@ -18,11 +18,13 @@ Use Python 3.12+ and the pinned dependency in `requirements.txt`:
 python3 -m unittest -v
 ```
 
-The test uses the real MCP stdio client/server handshake, three successful
-tool calls and twelve rejected calls (five invalid or non-allowlisted
-application names across two tools; two nonexistent tools). A synthetic
-Dokku executable records its argv: only the three permitted calls may reach
-it. It also checks that unrelated app names and synthetic private fields are
+The test uses the real MCP stdio client/server handshake, four successful
+tool calls, one rejected malformed report and twelve rejected unauthorized
+calls (five invalid or non-allowlisted application names across two tools;
+two nonexistent tools). A synthetic Dokku executable records its argv: only
+the five permitted application/command combinations may reach it. A header-only
+resource report observed on Dokku 0.37.7 returns `configured: false`; an
+unrecognized report still fails closed. It also checks that unrelated app names and synthetic private fields are
 not in the responses. No network or real Dokku server is used.
 
 ## Configuration
