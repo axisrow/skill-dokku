@@ -18,6 +18,26 @@ description: Deploy and manage Dokku on Linux VMs
 
 An AI skill for deploying and managing [Dokku](https://dokku.com/) on Linux VMs.
 
+## MCP-first access (when configured)
+
+- Prefer an explicitly configured and authorized Dokku MCP connection for
+  supported read-only operations: list permitted apps, inspect process state,
+  and inspect resource limits. Check MCP tool discovery and its declared scope
+  first. The opt-in prototype is described in `mcp/README.md`.
+- Remote access has two independent authorization boundaries: client-to-MCP
+  authentication (for example an approved OAuth flow or a signed protected
+  channel) and server-to-Dokku authorization scoped to approved apps and
+  commands. Never copy a user's private SSH key into a prompt, MCP payload,
+  repository, or shared agent environment. Keep credentials under operator
+  control and use a separate least-privilege identity where possible.
+- If MCP is unavailable or does not implement a required command, use the
+  existing CLI/SSH workflow only when that route and action are independently
+  authorized. A denial by MCP is not permission to bypass its scope via SSH.
+  Treat an unverified connection or missing authorization as a blocker.
+- The prototype does not grant live server access; production deployment,
+  write operations, and remote transport configuration require their own
+  authorization and QA. Never expose an unrestricted shell or Docker socket.
+
 ## Server Profiles
 
 Server connection profiles are stored at `${CLAUDE_PLUGIN_DATA}/servers.json` and persist across all projects.
