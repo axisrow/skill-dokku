@@ -7,7 +7,7 @@ troubleshooting guidance.
 
 | MCP tool | Fixed Dokku command |
 | --- | --- |
-| `list_apps` | `apps:list` (filtered to configured apps) |
+| `list_apps` | `apps:exists APP` for each configured app (no global listing) |
 | `app_status` | `ps:report APP` |
 | `app_resources` | `resource:report APP` |
 
@@ -22,7 +22,10 @@ The test uses the real MCP stdio client/server handshake, four successful
 tool calls, one rejected malformed report and twelve rejected unauthorized
 calls (five invalid or non-allowlisted application names across two tools;
 two nonexistent tools). A synthetic Dokku executable records its argv: only
-the five permitted application/command combinations may reach it. A header-only
+the eight permitted application/command combinations may reach it. Three
+additional cases verify that backend errors (exit 1, 77, 255) are not reported
+as missing apps or leaked. For Dokku 0.37.7 only exit 20 signifies a missing app;
+the scoped backend must preserve this distinction. A header-only
 resource report observed on Dokku 0.37.7 returns `configured: false`; an
 unrecognized report still fails closed. It also checks that unrelated app names and synthetic private fields are
 not in the responses. No network or real Dokku server is used.

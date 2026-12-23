@@ -23,24 +23,25 @@ read_only = ToolAnnotations(readOnlyHint=True, destructiveHint=False,
                             idempotentHint=True, openWorldHint=False)
 
 
-def run_read(command: str, app: str | None = None) -> str:
-    if command not in {"apps:list", "ps:report", "resource:report"}:
+def run_read(command: str, app: str) -> subprocess.CompletedProcess[str]:
+    if command not in {"apps:exists", "ps:report", "resource:report"}:
         raise ValueError("Command not allowed.")
-    if command == "apps:list":
-        if app is not None:
-            raise ValueError("Unexpected application parameter.")
-    elif app is None or not APP_NAME.fullmatch(app) or app not in allowed:
+    if not APP_NAME.fullmatch(app) or app not in allowed:
         raise ValueError("Application not allowed.")
-    argv = [str(binary), command] + ([app] if app is not None else [])
+    argv = [str(binary), command, app]
     try:
         # No shell, no input, no arbitrary arguments; don't surface stderr.
         result = subprocess.run(argv, stdin=subprocess.DEVNULL, capture_output=True,
-                                timeout=10, check=True, text=True)
+                                timeout=10, check=False, text=True)
     except (OSError, UnicodeError, subprocess.SubprocessError):
         raise RuntimeError("Dokku read failed.") from None
+    # Dokku 0.37.7 uses exit 20 for AppDoesNotExist; other errors must fail
+    # the whole read, rather than silently presenting an empty app list.
+    if result.returncode != 0 and not (command == "apps:exists" and result.returncode == 20):
+        raise RuntimeError("Dokku read failed.")
     if len(result.stdout) > 65536:
         raise RuntimeError("Dokku response exceeded the size limit.")
-    return result.stdout
+    return result
 
 
 def report_fields(stdout: str, permitted: re.Pattern) -> dict[str, str]:
@@ -56,8 +57,8 @@ def report_fields(stdout: str, permitted: re.Pattern) -> dict[str, str]:
 @server.tool(annotations=read_only)
 def list_apps() -> dict[str, list[str]]:
     """List only explicitly allowed apps that exist on the connected Dokku host."""
-    existing = {line.strip() for line in run_read("apps:list").splitlines()}
-    return {"apps": sorted(existing & allowed)}
+    return {"apps": [app for app in sorted(allowed)
+                     if run_read("apps:exists", app).returncode == 0]}
 
 
 class StatusResult(BaseModel):
@@ -74,7 +75,7 @@ class ResourceResult(BaseModel):
 @server.tool(annotations=read_only)
 def app_status(app: str) -> StatusResult:
     """Get deployed/running/process state for one allowed app; no logs or config."""
-    fields = report_fields(run_read("ps:report", app),
+    fields = report_fields(run_read("ps:report", app).stdout,
                            re.compile(r"Deployed|Running|Processes|Status [a-z0-9_-]+ [0-9]+", re.I))
     if not fields:
         raise RuntimeError("Unrecognized Dokku process report.")
@@ -84,7 +85,7 @@ def app_status(app: str) -> StatusResult:
 @server.tool(annotations=read_only)
 def app_resources(app: str) -> ResourceResult:
     """Get configured resource limits and reservations for one allowed app."""
-    stdout = run_read("resource:report", app)
+    stdout = run_read("resource:report", app).stdout
     lines = [line.strip() for line in stdout.splitlines() if line.strip()]
     header = f"=====> {app} resource information"
     if not lines or lines[0] != header:
